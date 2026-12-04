@@ -159,3 +159,11 @@ Rotation test, same day (Michael on the device; logs captured over wireless adb,
 - Per-app rule on the device: OpenBubbles with its own rule gave `PORTRAIT (app rule)` on the cover screen, and other apps (Tesla, Maps, launcher) fell back to the screen default.
 - Foreground-app polling turned on and off with the screen as designed.
 - Not done: the 20-cycle fold test (only 2 cycles logged), the notification's Turn off, and any trifold device.
+
+## License
+
+Copyright (C) 2026 Michael Mendoza.
+
+Foldable Rotate Control is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+Chosen 2026-12-03 for F-Droid (GPL-3.0-or-later is the common choice there). It keeps modified versions open source. As sole copyright holder, Michael can still publish on Google Play, offer paid versions, or relicense. Outside contributions would be GPL too, so relicensing later would need contributors' agreement.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Michael Mendoza
 """Generate the adaptive launcher icon (108x108 dp grid) as SVG previews and Android vector drawables."""
 import math, os, sys
 
