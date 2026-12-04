@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,6 +61,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +117,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Index of the sticky search header in the list (after the settings header). */
+private const val SEARCH_INDEX = 1
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> Unit) {
     val ctx = LocalContext.current
@@ -120,6 +130,9 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
     var editing by remember { mutableStateOf<AppEntry?>(null) }
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // Keep the search box at the top while typing, so results stay visible above the keyboard.
+    LaunchedEffect(query) { if (query.isNotEmpty()) listState.scrollToItem(SEARCH_INDEX) }
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) { loadApps(ctx) }
         listState.scrollToItem(0) // the list can jump when hundreds of rows replace the loading row
@@ -139,7 +152,7 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
     Scaffold(topBar = { TopAppBar(title = { Text(ctx.getString(R.string.app_name)) }) }) { pad ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(pad),
+            modifier = Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
@@ -209,8 +222,19 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
                     }
 
                     Text("Apps", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-                    OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                        label = { Text("Search apps") }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            // Search sticks to the top while scrolling, so results appear right under it, above the keyboard.
+            stickyHeader(key = "search") {
+                Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text("Search apps") },
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { f ->
+                            if (f.isFocused) scope.launch { listState.animateScrollToItem(SEARCH_INDEX) }
+                        },
+                    )
                 }
             }
 
