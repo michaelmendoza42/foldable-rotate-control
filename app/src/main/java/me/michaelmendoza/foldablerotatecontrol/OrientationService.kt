@@ -27,12 +27,20 @@ import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Live state the UI can observe. */
 data class ServiceState(
     val running: Boolean = false,
+    val profile: DeviceProfile = DeviceProfile(foldable = true, trifold = false, hasPartial = false),
     val screen: Screen? = null,
     val foregroundPkg: String? = null,
     val resolution: Resolution? = null,
@@ -77,6 +85,10 @@ class OrientationService : Service() {
     private var lastScreen: Screen? = null
     private var lastResolution: Resolution? = null
     private var lastPkg: String? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var profile: DeviceProfile
+    /** Latest WindowManager reading: hinges crossing this screen (0 = folded). null = no reading yet. */
+    private var hinges: Int? = null
 
     private val configCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
@@ -149,6 +161,8 @@ class OrientationService : Service() {
         createChannel()
         startInForeground()
 
+        profile = Device.profile(this)
+        if (profile.foldable) watchFoldingFeature()
         windowContext.registerComponentCallbacks(configCallbacks)
         displayManager.registerDisplayListener(displayListener, handler)
         rules.prefs.registerOnSharedPreferenceChangeListener(prefsListener)
@@ -181,6 +195,7 @@ class OrientationService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        scope.cancel()
         runCatching { windowContext.unregisterComponentCallbacks(configCallbacks) }
         displayManager.unregisterDisplayListener(displayListener)
         rules.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
@@ -194,15 +209,46 @@ class OrientationService : Service() {
 
     // ---- posture ------------------------------------------------------------
 
+    /**
+     * Jetpack WindowManager reports a FoldingFeature (the hinge) whenever the current screen
+     * spans it: unfolded on a book-style fold, open on a flip. On the cover screen there is none.
+     */
+    private fun watchFoldingFeature() {
+        scope.launch {
+            runCatching {
+                WindowInfoTracker.getOrCreate(windowContext).windowLayoutInfo(windowContext).collect { info ->
+                    val folds = info.displayFeatures.filterIsInstance<FoldingFeature>()
+                    if (Device.recordHinges(this@OrientationService, folds.size)) {
+                        profile = Device.profile(this@OrientationService)
+                        Log.i(TAG, "device profile updated: $profile")
+                    }
+                    if (folds.size != hinges) {
+                        Log.d(TAG, "event: folding features=${folds.size} ${folds.joinToString { "${it.state} ${it.orientation}" }}")
+                        hinges = folds.size
+                        scheduleEvaluate()
+                    }
+                }
+            }.onFailure { Log.w(TAG, "WindowManager folding feature unavailable; using screen width", it) }
+        }
+    }
+
     /** The single place that decides which screen is active. Swap the method here only. */
     private fun currentScreen(): Screen {
-        val b = windowManager.maximumWindowMetrics.bounds
-        val density = windowContext.resources.displayMetrics.density
-        val swDp = (minOf(b.width(), b.height()) / density).toInt()
-        val screen = if (swDp >= INNER_SCREEN_MIN_SW_DP) Screen.INNER else Screen.COVER
-        if (screen != lastScreen) {
-            Log.d(TAG, "posture: bounds=${b.width()}x${b.height()} density=$density sw=${swDp}dp -> $screen")
+        if (!profile.foldable) return Screen.INNER
+        val count = hinges
+        val screen: Screen
+        val how: String
+        if (count != null) {
+            screen = Posture.classify(count, profile.trifold)
+            how = "folding features=$count trifold=${profile.trifold}"
+        } else {
+            // Fallback until WindowManager reports: book-style inner screens are >= 600dp.
+            val b = windowManager.maximumWindowMetrics.bounds
+            val swDp = (minOf(b.width(), b.height()) / windowContext.resources.displayMetrics.density).toInt()
+            screen = if (swDp >= INNER_SCREEN_MIN_SW_DP) Screen.INNER else Screen.COVER
+            how = "fallback sw=${swDp}dp"
         }
+        if (screen != lastScreen) Log.d(TAG, "posture: $how -> $screen")
         return screen
     }
 
@@ -238,7 +284,7 @@ class OrientationService : Service() {
             Log.i(TAG, "decision: screen=$screen app=${pkg ?: "-"} -> ${res.mode}${if (res.fromAppRule) " (app rule)" else ""}${if (res.phoneLocked) " (phone rotation locked)" else ""}")
         }
         apply(res.mode)
-        _state.value = ServiceState(running = true, screen = screen, foregroundPkg = pkg, resolution = res)
+        _state.value = ServiceState(running = true, profile = profile, screen = screen, foregroundPkg = pkg, resolution = res)
         if (changed) updateNotification()
     }
 
@@ -343,8 +389,8 @@ class OrientationService : Service() {
             !enabled -> "Off. Apps use their own orientation."
             res == null || lastScreen == null -> "Starting…"
             res.phoneLocked -> "Phone rotation is locked; the lock overrides these settings."
-            res.fromAppRule && lastPkg != null -> "${lastScreen!!.label}: ${res.mode.label} (rule for ${appLabel(lastPkg!!)})"
-            else -> "${lastScreen!!.label}: ${res.mode.label}"
+            res.fromAppRule && lastPkg != null -> "${profile.label(lastScreen!!)}: ${res.mode.label} (rule for ${appLabel(lastPkg!!)})"
+            else -> "${profile.label(lastScreen!!)}: ${res.mode.label}"
         }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

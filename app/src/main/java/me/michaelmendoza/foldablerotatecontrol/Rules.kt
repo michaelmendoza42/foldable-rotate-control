@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 
-enum class Screen(val label: String) { INNER("Inner screen"), COVER("Cover screen") }
+/**
+ * Which screen setting applies. INNER = unfolded (fully, on a trifold) or the only screen;
+ * PARTIAL = a trifold's two-panel mode; COVER = folded. User-facing names come from [DeviceProfile.label].
+ */
+enum class Screen { INNER, PARTIAL, COVER }
 
 /** What the overlay asks for. [APP_DEFAULT] means no overlay: the app decides. */
 enum class Mode(val label: String, val screenOrientation: Int?) {
@@ -54,9 +58,14 @@ class Rules(context: Context) {
         }.apply()
     }
 
+    /** PARTIAL with no setting of its own follows INNER, so trifold owners needn't set it up. */
     fun screenDefault(screen: Screen): Mode =
         prefs.getString("screen.${screen.name}", null)?.let(::modeOrNull)
-            ?: if (screen == Screen.INNER) Mode.AUTO else Mode.APP_DEFAULT
+            ?: when (screen) {
+                Screen.INNER -> Mode.AUTO
+                Screen.PARTIAL -> screenDefault(Screen.INNER)
+                Screen.COVER -> Mode.APP_DEFAULT
+            }
 
     fun setScreenDefault(screen: Screen, mode: Mode) =
         prefs.edit().putString("screen.${screen.name}", mode.name).apply()
@@ -86,14 +95,18 @@ class Rules(context: Context) {
      * sideways stays put). If our rule wins, it applies as if auto-rotate were on.
      */
     fun resolve(screen: Screen, foregroundPkg: String?, phoneAutoRotate: Boolean): Resolution {
-        if (!enabled) return Resolution(Mode.APP_DEFAULT, false)
-        if (!phoneAutoRotate) {
-            val wins = foregroundPkg?.let { appLockWins(it) } ?: lockWins
-            if (wins) return Resolution(Mode.APP_DEFAULT, false, phoneLocked = true)
+        // An app's PARTIAL rule, if absent, follows its INNER rule (as the screen default does).
+        val appMode = foregroundPkg?.let { pkg ->
+            appRule(pkg, screen) ?: if (screen == Screen.PARTIAL) appRule(pkg, Screen.INNER) else null
         }
-        val override = foregroundPkg?.let { appRule(it, screen) }
-        return if (override != null) Resolution(override, true)
-        else Resolution(screenDefault(screen), false)
+        return Precedence.resolve(
+            enabled = enabled,
+            phoneAutoRotate = phoneAutoRotate,
+            lockOverridesGlobal = lockWins,
+            appLockOverrides = foregroundPkg?.let { appLockWins(it) },
+            appMode = appMode,
+            screenMode = screenDefault(screen),
+        )
     }
 
     private fun modeOrNull(name: String): Mode? = Mode.entries.firstOrNull { it.name == name }

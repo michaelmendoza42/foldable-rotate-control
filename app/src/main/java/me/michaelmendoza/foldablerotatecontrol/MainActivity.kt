@@ -134,6 +134,7 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
         ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     val usageOk = ForegroundAppTracker(ctx).hasPermission()
     val ruled = rules.appsWithRules()
+    val profile = Device.profile(ctx)
 
     Scaffold(topBar = { TopAppBar(title = { Text(ctx.getString(R.string.app_name)) }) }) { pad ->
         LazyColumn(
@@ -180,11 +181,11 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
                     // Per-screen defaults
                     Card {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Each screen", style = MaterialTheme.typography.titleMedium)
+                            Text(if (profile.foldable) "Each position" else "Rotation", style = MaterialTheme.typography.titleMedium)
                             Text("What every app does, unless it has its own rule below.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            for (screen in Screen.entries) {
-                                ModeRow(screen.label, rules.screenDefault(screen).label, Mode.entries.map { it.label to it }) {
+                            for (screen in profile.screens) {
+                                ModeRow(profile.label(screen), rules.screenDefault(screen).label, Mode.entries.map { it.label to it }) {
                                     rules.setScreenDefault(screen, it!!)
                                 }
                             }
@@ -222,14 +223,14 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
                     .sortedWith(compareBy<AppEntry> { it.pkg !in ruled }.thenBy { it.label.lowercase() })
                 items(filtered, key = { it.pkg }) { app ->
                     tick.value
-                    AppRow(app, appSummary(rules, app.pkg)) { editing = app }
+                    AppRow(app, appSummary(rules, app.pkg, profile)) { editing = app }
                     HorizontalDivider(Modifier.padding(start = 72.dp))
                 }
             }
         }
     }
 
-    editing?.let { app -> AppRuleDialog(rules, app, tick) { editing = null } }
+    editing?.let { app -> AppRuleDialog(rules, app, tick, profile) { editing = null } }
 }
 
 private fun statusLine(rules: Rules, state: ServiceState, ctx: android.content.Context): String {
@@ -239,11 +240,11 @@ private fun statusLine(rules: Rules, state: ServiceState, ctx: android.content.C
     val res = state.resolution ?: return "Starting…"
     if (res.phoneLocked) return "Phone rotation is locked, and the phone's lock overrides these settings."
     val rule = if (res.fromAppRule && state.foregroundPkg != null) " (app rule)" else ""
-    return "Now: ${screen.label}, ${res.mode.label}$rule"
+    return "Now: ${state.profile.label(screen)}, ${res.mode.label}$rule"
 }
 
-private fun appSummary(rules: Rules, pkg: String): String? {
-    val parts = Screen.entries.mapNotNull { s -> rules.appRule(pkg, s)?.let { "${if (s == Screen.INNER) "Inner" else "Cover"}: ${it.label}" } } +
+private fun appSummary(rules: Rules, pkg: String, profile: DeviceProfile): String? {
+    val parts = profile.screens.mapNotNull { s -> rules.appRule(pkg, s)?.let { "${profile.label(s)}: ${it.label}" } } +
         listOfNotNull(rules.appLockWins(pkg)?.let { if (it) "Phone lock overrides" else "Overrides phone lock" })
     return if (parts.isEmpty()) null else parts.joinToString(" · ")
 }
@@ -312,7 +313,7 @@ private fun AppRow(app: AppEntry, summary: String?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AppRuleDialog(rules: Rules, app: AppEntry, tick: State<Int>, onDismiss: () -> Unit) {
+private fun AppRuleDialog(rules: Rules, app: AppEntry, tick: State<Int>, profile: DeviceProfile, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Image(app.icon, contentDescription = null, modifier = Modifier.size(40.dp)) },
@@ -320,12 +321,12 @@ private fun AppRuleDialog(rules: Rules, app: AppEntry, tick: State<Int>, onDismi
         text = {
             tick.value
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (screen in Screen.entries) {
+                for (screen in profile.screens) {
                     val def = rules.screenDefault(screen)
                     val options: List<Pair<String, Mode?>> =
                         listOf<Pair<String, Mode?>>("Screen default (${def.label})" to null) + Mode.entries.map { it.label to it }
                     val current = rules.appRule(app.pkg, screen)?.label ?: "Screen default (${def.label})"
-                    ModeRow(screen.label, current, options) { rules.setAppRule(app.pkg, screen, it) }
+                    ModeRow(profile.label(screen), current, options) { rules.setAppRule(app.pkg, screen, it) }
                 }
                 HorizontalDivider()
                 Text("When phone rotation is locked", style = MaterialTheme.typography.labelLarge)
