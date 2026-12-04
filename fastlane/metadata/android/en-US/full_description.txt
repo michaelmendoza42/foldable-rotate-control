@@ -1,0 +1,24 @@
+Foldable Rotate Control gives your foldable a separate rotation setting for each position. For example, apps can rotate freely when the phone is unfolded and stay in portrait when it's folded, even apps that lock themselves to portrait.
+
+<b>Settings for each position</b>
+For Unfolded and Folded, choose: App default, Auto-rotate, Landscape or Portrait. On trifolds with a two-panel mode, a third setting, Partly unfolded, appears.
+
+<b>Per-app rules</b>
+Give any app its own setting for each position. For example, keep messaging apps in portrait when unfolded, or force a game into landscape.
+
+<b>Your rotation lock stays in charge</b>
+By default, locking rotation from Quick Settings pauses these settings and the phone decides. That's handy for a vertical video uploaded sideways. You can change this globally or for individual apps, so a game can stay in landscape even while the phone is locked.
+
+<b>Built for foldables</b>
+It detects whether your device folds and shows only the settings that apply. Book-style foldables, flips and trifolds are supported. On regular phones and tablets it offers a single setting.
+
+<b>How it works</b>
+The app keeps an invisible overlay window that tells Android which orientation to use. That's why it needs "Display over other apps". A small notification shows that it's running. Per-app rules use "Usage access" to see which app is in front, and only while the screen is on and at least one app has a rule.
+
+<b>Privacy</b>
+No ads, no analytics, no internet permission. Nothing leaves your phone.
+
+<b>Good to know</b>
+Apps built for Android 16 or newer already rotate on large screens on their own. This app matters most for games and apps that haven't updated.
+
+Free and open source (GPL-3.0-or-later).

@@ -1,0 +1,1 @@
+Separate rotation settings for unfolded and folded, with per-app rules.

@@ -1,0 +1,6 @@
+First release.
+
+- Separate rotation settings for unfolded and folded (and partly unfolded on trifolds)
+- Per-app rules
+- Choose whether the phone rotation lock overrides your settings, globally or per app
+- Restarts after reboot and app updates

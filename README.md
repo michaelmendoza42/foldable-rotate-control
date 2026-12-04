@@ -113,6 +113,16 @@ Test plan:
   `export JAVA_HOME=~/.local/jdk/jdk-17.0.21.1+2 ANDROID_HOME=~/Android/Sdk && ./gradlew assembleDebug`
 - Device connection: USB debugging or wireless debugging (`adb pair` / `adb connect`).
 
+## Releasing
+
+- Version 1.0 (`versionCode 10`). Bump both in `app/build.gradle.kts` for each release; add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+- Signing key: `~/.android-keys/foldable-rotate-control.jks` with its passwords in `~/.android-keys/foldable-rotate-control.properties` (outside the repo, mode 600). **Back up both files somewhere safe.** For GitHub/IzzyOnDroid releases, losing the key means users can't update. `FRC_SIGNING_PROPERTIES` can point elsewhere. Without the file, release builds are unsigned (what F-Droid builds).
+  Certificate SHA-256: `bd2e14e66608cd9857a2148de25d0f79e1b1e2242bb35e8f7271b3caaf385937` (CN=Michael Mendoza).
+- Build: `./gradlew testDebugUnitTest assembleRelease bundleRelease`. That makes `app/build/outputs/apk/release/app-release.apk` (about 2.3 MB, R8-shrunk) and `app/build/outputs/bundle/release/app-release.aab` (for Play).
+- Test the shrunk build on a device without touching the installed copy: `./gradlew assembleStaging` builds the same code as `….staging`, debug-signed. Install, check, uninstall. Delete the staging APK afterwards so the LAN dashboard (which serves the newest APK here) doesn't offer it.
+- Store text and graphics: `fastlane/metadata/android/en-US/` (F-Droid/IzzyOnDroid read it; reuse for Play). Feature graphic source: `tools/feature-graphic.html`. Phone screenshots still to add.
+- A debug build and a release build have different signatures. Switching an installed copy between them means uninstalling, which clears its settings.
+
 ## Conventions for agents working here
 
 - Kotlin, minSdk 30 (needed for `TYPE_HINGE_ANGLE` and window contexts), targetSdk latest stable.
