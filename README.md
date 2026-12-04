@@ -120,7 +120,7 @@ Test plan:
   Certificate SHA-256: `bd2e14e66608cd9857a2148de25d0f79e1b1e2242bb35e8f7271b3caaf385937` (CN=Michael Mendoza).
 - Build: `./gradlew testDebugUnitTest assembleRelease bundleRelease`. That makes `app/build/outputs/apk/release/app-release.apk` (about 2.3 MB, R8-shrunk) and `app/build/outputs/bundle/release/app-release.aab` (for Play).
 - Test the shrunk build on a device without touching the installed copy: `./gradlew assembleStaging` builds the same code as `….staging`, debug-signed. Install, check, uninstall. Delete the staging APK afterwards so the LAN dashboard (which serves the newest APK here) doesn't offer it.
-- Store text and graphics: `fastlane/metadata/android/en-US/` (F-Droid/IzzyOnDroid read it; reuse for Play). Feature graphic source: `tools/feature-graphic.html`. Phone screenshots still to add.
+- Store text and graphics: `fastlane/metadata/android/en-US/` (F-Droid/IzzyOnDroid read it; reuse for Play). Feature graphic source: `tools/feature-graphic.html`. Phone screenshots: `images/phoneScreenshots/` (unfolded main, an app's rule dialog, folded), captured over adb with the status bar cropped; Samsung ignores Android's status-bar demo mode.
 - A debug build and a release build have different signatures. Switching an installed copy between them means uninstalling, which clears its settings.
 
 ## Conventions for agents working here
@@ -177,3 +177,10 @@ Copyright (C) 2026 Michael Mendoza.
 Foldable Rotate Control is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 
 Chosen 2026-12-03 for F-Droid (GPL-3.0-or-later is the common choice there). It keeps modified versions open source. As sole copyright holder, Michael can still publish on Google Play, offer paid versions, or relicense. Outside contributions would be GPL too, so relicensing later would need contributors' agreement.
+
+### 2026-12-04 — Galaxy Z Fold8, Android 17: repeated folding (v1.0 release candidate)
+- Planned 20-cycle run: the Tailscale adb connection dropped as it started, so the live recording missed it. The phone's own log buffer (read over the local-network adb connection) still held the last 7 transitions (3 unfolds, 14:47:22-14:47:37): all correct, event to decision 0.11-0.48 s (avg 0.34 s), ending Folded. Earlier ones had rolled out of the buffer.
+- Across all logs from 2026-12-03/04: about 30 fold/unfold transitions recorded, 0 wrong. Not one unbroken run of 20, but no wrong state was ever left behind. Michael accepted this as passing the success criterion.
+- Shrunk release code (staging build) ran on the device: service start, WindowManager posture and precedence worked; no crashes.
+- Still not tested: the notification's Turn off (notifications are off on the test phone).
+- Lesson for testing: record with the local-network adb serial (`adb-…._adb-tls-connect._tcp`) as well as Tailscale, or read the phone's log buffer right after a test.

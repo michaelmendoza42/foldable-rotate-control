@@ -23,6 +23,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -163,29 +164,36 @@ private fun SettingsScreen(rules: Rules, tick: State<Int>, startService: () -> U
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Master switch
                     Card {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Rotation control", style = MaterialTheme.typography.titleMedium)
-                                Text(statusLine(rules, state, ctx), style = MaterialTheme.typography.bodyMedium, minLines = 2, // fixed height: no layout shift when the message length changes
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Rotation control", style = MaterialTheme.typography.titleMedium)
+                                    Text(statusLine(rules, state, ctx), style = MaterialTheme.typography.bodyMedium, minLines = 2, // fixed height: no layout shift when the message length changes
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = rules.enabled, onCheckedChange = {
+                                    rules.enabled = it
+                                    if (it) startService()
+                                })
                             }
-                            Switch(checked = rules.enabled, onCheckedChange = {
-                                rules.enabled = it
-                                if (it) startService()
-                            })
+                            // Notifications are optional (they only show the on/off control), so no red card.
+                            // Opens the app's notification settings, which works even after the user declined.
+                            if (!notifOk) {
+                                TextButton(onClick = {
+                                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                                }, contentPadding = PaddingValues(0.dp)) { Text("Show on/off control in notifications") }
+                            }
                         }
                     }
 
-                    // Permissions, only when something is missing
-                    if (!overlayOk || !notifOk || (ruled.isNotEmpty() && !usageOk)) {
+                    // Required permissions, only when something is missing
+                    if (!overlayOk || (ruled.isNotEmpty() && !usageOk)) {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Needs permission", style = MaterialTheme.typography.titleMedium)
                                 if (!overlayOk) PermissionRow("Display over other apps", "Required. This is how rotation is controlled.") {
                                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                                }
-                                if (!notifOk) PermissionRow("Notifications", "Shows the on/off control while running.") {
-                                    (ctx as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                                 }
                                 if (ruled.isNotEmpty() && !usageOk) PermissionRow("Usage access", "Needed for per-app rules, to know which app is in front.") {
                                     ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
